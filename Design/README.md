@@ -1,7 +1,7 @@
 # Nibbles redesign
 
 `Nibbles-redesign.fig` is the editable OpenPencil design, containing the approved
-1.2.0 screens and the approved revisions below, updated through 1.10.1. Open it in OpenPencil to
+1.2.0 screens and the approved revisions below, updated through 1.11.0. Open it in OpenPencil to
 continue designing. `Nibbles-overview.png`, the screen overviews,
 and `previews` provide quick references; `assets` contains the approved mascot,
 recipe-photo references, app icon, and launch artwork.
@@ -18,6 +18,69 @@ links are available on recipe details. The original pink paws are retained in
 dark mode, with berry-coloured versions in light mode.
 Cooking time is no longer displayed or editable. Existing `TimeToComplete`
 metadata is retained only for lossless compatibility with stored recipes.
+
+## Recipe timers and screen awake - page 16, implemented in 1.11.0
+
+Page **16 - Recipe timers and screen awake** specifies multiple local timers
+labelled by recipe, step and action, with completion notifications when the app
+is in the background. The [overview](previews/recipe-timers-overview.png) shows
+duration actions, starting a timer, the fixed cooking tray, running/paused timers,
+completion and unavailable-notification states. The approved design is implemented;
+timers are local to the device and do not change recipe data.
+
+Example **07 - Leave the recipe** shows the library with a running timer in a
+fixed tray above Add recipe, labelled by its originating recipe and step.
+The [away-from-recipe preview](previews/recipe-timers-away.png) shows the
+countdown continuing, with Pause and Timers controls. Filters and searching
+never hide the tray. Opening Timers manages timers without navigating away;
+selecting a timer's recipe/step heading returns to that cooking step.
+Viewing another recipe does not stop or relabel existing timers, and its details
+also retain a compact Timers entry. Normal screen timeout resumes outside cook
+mode. Completion here uses the finished tray and audible alert; background
+completion uses the OS notification, subject to permissions and sound settings.
+
+Compact clock-labelled buttons beneath timed steps preserve the original method
+text and existing ingredient links. Exact durations prefill an editable value;
+ranges require an explicit endpoint or custom value before starting. The range
+mockup shows the state after choosing 10 minutes. Seconds, minutes, hours and
+combined durations are supported; vague wording is never guessed. Repeated
+instructions such as "5 minutes each side" use a timer that can be restarted for
+the next repetition. Ingredient scaling never alters timer durations.
+
+Timers run independently. The fixed tray on Ingredients and Method shows the
+next timer due and opens the timer list. Pause freezes remaining time; Resume
+continues it; Stop requires confirmation. Completion stays visible until Done
+or Restart, without blocking cooking. A duration already running opens its
+timer rather than creating a duplicate. Add timer offers an editable label and
+duration, rejecting zero or invalid values.
+
+Leaving cook mode does not stop timers; a library Timers entry remains available
+while timers exist. Timer state persists locally, reconciling elapsed time on
+return and schedule background alerts through the operating system. Request
+notification permission when first starting a timer, not on app launch. Denial
+or scheduling failure must show an actionable limitation, with settings,
+explicitly starting without alerts, or Cancel. OS sound/Do Not Disturb settings,
+force-stop, device shutdown and platform restrictions still apply.
+
+Keep the screen awake automatically while cook mode is visible and foreground,
+including both tabs and its timer sheets. Restore normal timeout on exit or
+background, and re-enable on returning to cook mode. A running timer outside
+cooking never keeps the screen awake. Existing source already contains awake
+lifecycle logic; this design specifies the intended behaviour, not a claim of
+new functionality. Foreground cooking, timer sheets, exit and background awake
+flags were checked on the Android emulator.
+
+Android uses exact alarms and a sound-enabled notification channel; notification
+permission and Alarms & reminders access are requested through explicit settings
+flows. Windows uses native scheduled toasts with the Windows notification
+compatibility toolkit for unpackaged registration. Its transitive Drawing
+dependency is pinned to a patched version. Native Android/Windows alert delivery,
+timer controls, persistence and notification opening were exercised. iOS uses
+local notification requests and retains its notification delegate; its backend
+and shared UI were type-checked against the installed iOS reference pack, but
+device behaviour and an iOS installer require a Mac. iOS permits at most 64
+pending alerts; further requests show an explicit error. Mac Catalyst currently
+offers explicitly labelled foreground-only timers.
 
 ## Compact search and details - page 15, implemented in 1.10.1
 

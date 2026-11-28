@@ -77,6 +77,7 @@
         </VerticalStackLayout>
         </Grid>
         <VerticalStackLayout Grid.Row="4" Spacing="8">
+            <components:TimerTray />
             <Label Text="Updating recipe search…" IsVisible="{Binding IsIndexing}" Style="{StaticResource MutedLabel}" FontSize="12" />
             <Button Text="Add recipe" components:ButtonIcon.Glyph="{x:Static local:IconFont.Plus}"
                     Padding="12,10" HorizontalOptions="End" Clicked="AddButton_Clicked" IsEnabled="{Binding CanAdd}" />

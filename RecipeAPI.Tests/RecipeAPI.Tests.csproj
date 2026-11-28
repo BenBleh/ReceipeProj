@@ -33,6 +33,9 @@
     <Compile Include="..\Nibbles\Services\GitHubRecipeSnapshot.cs" Link="App\GitHubRecipeSnapshot.cs" />
     <Compile Include="..\Nibbles\Services\RecipeWritePreparation.cs" Link="App\RecipeWritePreparation.cs" />
     <Compile Include="..\Nibbles\Services\MethodIngredientLinks.cs" Link="App\MethodIngredientLinks.cs" />
+    <Compile Include="..\Nibbles\Models\RecipeTimer.cs" Link="App\RecipeTimer.cs" />
+    <Compile Include="..\Nibbles\Services\MethodDurations.cs" Link="App\MethodDurations.cs" />
+    <Compile Include="..\Nibbles\Services\RecipeTimerStore.cs" Link="App\RecipeTimerStore.cs" />
     <Compile Include="..\Nibbles\Services\RecipeSourceDraft.cs" Link="App\RecipeSourceDraft.cs" />
     <Compile Include="..\Nibbles\Services\RecipeSourceParser.cs" Link="App\RecipeSourceParser.cs" />
     <Compile Include="..\Nibbles\Services\RecipeSourceService.cs" Link="App\RecipeSourceService.cs" />

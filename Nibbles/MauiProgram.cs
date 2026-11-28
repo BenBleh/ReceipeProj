@@ -35,6 +35,7 @@ namespace Nibbles
             builder.Services.AddTransient<AddEditPage>();
             builder.Services.AddTransient<CookingPage>();
             builder.Services.AddSingleton<CookingSessionStore>();
+            builder.Services.AddSingleton<RecipeTimerService>();
 
             builder.Services.AddSingleton<ReceipeAPIService>();
             builder.Services.AddSingleton<RecipeSourceService>();

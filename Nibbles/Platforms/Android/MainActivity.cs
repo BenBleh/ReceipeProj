@@ -15,8 +15,20 @@ namespace Nibbles
         {
             Current = this;
             base.OnCreate(savedInstanceState);
+            OpenTimer(Intent);
         }
 
+        protected override void OnNewIntent(Android.Content.Intent? intent)
+        {
+            base.OnNewIntent(intent);
+            OpenTimer(intent);
+        }
+
+        private static void OpenTimer(Android.Content.Intent? intent)
+        {
+            if (Guid.TryParse(intent?.GetStringExtra("timer"), out var id))
+                Services.RecipeTimerService.OpenNotification(id);
+        }
         protected override void OnDestroy()
         {
             if (Current == this)

@@ -93,11 +93,14 @@
                 </VerticalStackLayout>
             </VerticalStackLayout>
         </ScrollView>
-        <VerticalStackLayout Grid.Row="2" Spacing="8" IsVisible="{Binding IsIngredients}">
+        <VerticalStackLayout Grid.Row="2" Spacing="8">
+        <components:TimerTray />
+        <VerticalStackLayout Spacing="8" IsVisible="{Binding IsIngredients}">
         <Button x:Name="ReferenceReturnButton" components:ButtonIcon.Glyph="{x:Static local:IconFont.ArrowLeft}" IsVisible="False" Clicked="ReferenceReturn_Clicked" />
         <Button Text="Clear checked" components:ButtonIcon.Glyph="{x:Static local:IconFont.RotateCcw}" Style="{StaticResource QuietButton}" Command="{Binding ClearChecksCommand}" IsVisible="{Binding HasChecks}" />
         <Button Text="{Binding CopyLabel}" components:ButtonIcon.Glyph="{x:Static local:IconFont.Copy}" HorizontalOptions="End"
                 Style="{StaticResource SecondaryButton}" Command="{Binding CopyIngredientsCommand}" />
+        </VerticalStackLayout>
         </VerticalStackLayout>
     </Grid>
 </ContentPage>

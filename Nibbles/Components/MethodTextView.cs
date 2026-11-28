@@ -18,20 +18,30 @@ public sealed class MethodTextView : ContentView
 #endif
     private IReadOnlyList<IngredientReference> references = [];
     private string method = "";
+    private readonly FlexLayout durationActions = new() { Wrap = Microsoft.Maui.Layouts.FlexWrap.Wrap };
+    private RecipeTimerService? timers;
+    private string durationState = "";
+    private IReadOnlyList<MethodDuration> durations = [];
 
     public MethodTextView()
     {
 #if WINDOWS
         label = new NativeMethodLabel(this);
 #endif
-        Content = label;
+        Content = new VerticalStackLayout { Spacing = 12, Children = { label, durationActions } };
         label.HandlerChanged += (_, _) => RenderNative();
         Loaded += (_, _) =>
         {
             Application.Current!.RequestedThemeChanged += ThemeChanged;
+            timers = TimerUI.Service;
+            timers.Changed += TimersChanged;
             Rebuild();
         };
-        Unloaded += (_, _) => Application.Current!.RequestedThemeChanged -= ThemeChanged;
+        Unloaded += (_, _) =>
+        {
+            Application.Current!.RequestedThemeChanged -= ThemeChanged;
+            if (timers is not null) timers.Changed -= TimersChanged;
+        };
     }
 
     private void ThemeChanged(object? sender, AppThemeChangedEventArgs args) => Rebuild();
@@ -66,8 +76,49 @@ public sealed class MethodTextView : ContentView
         label.FormattedText = formatted;
 #endif
         RenderNative();
+        durations = MethodDurations.Find(method);
+        durationState = "";
+        UpdateDurations();
     }
 
+    private void TimersChanged(object? sender, EventArgs args) => UpdateDurations();
+
+    private void UpdateDurations()
+    {
+        if (BindingContext is not Step step || Recipe is null) return;
+        Element? owner = this;
+        while (owner is not null && owner is not Page) owner = owner.Parent;
+        if (owner is not CookingPage && owner is not RecipeDetailsPage) return;
+        var state = string.Join("|", durations.Select(item =>
+        {
+            var key = $"{Recipe.Id}:{step.Num}:{item.Start}:{item.Text}";
+            var timer = timers?.Timers.FirstOrDefault(timer => timer.SourceKey == key);
+            return $"{key}:{timer?.Id}:{timer?.State}";
+        }));
+        if (state == durationState) return;
+        durationState = state;
+        durationActions.Clear();
+        foreach (var item in durations)
+        {
+            var key = $"{Recipe.Id}:{step.Num}:{item.Start}:{item.Text}";
+            var existing = timers?.Timers.FirstOrDefault(timer => timer.SourceKey == key);
+            var button = new Button
+            {
+                Text = existing is null ? item.Text + " timer" : existing.State == RecipeTimerState.Finished
+                    ? "Timer finished" : existing.Action + " timer",
+                Style = (Style)Application.Current!.Resources["SecondaryButton"], Padding = new Thickness(12, 10),
+                Margin = new Thickness(0, 0, 8, 8), AutomationId = "MethodTimer"
+            };
+            ButtonIcon.SetGlyph(button, IconFont.Timer);
+            button.Clicked += async (_, _) =>
+            {
+                Element? owner = this;
+                while (owner is not null && owner is not Page) owner = owner.Parent;
+                if (owner is Page page) await TimerUI.ShowAsync(page, Recipe, step, existing is null ? item : null, existing?.Id);
+            };
+            durationActions.Add(button);
+        }
+    }
     private void Activate(IngredientReference reference)
     {
         if (BindingContext is Step step) ReferenceTapped?.Invoke(this, new(step, reference));

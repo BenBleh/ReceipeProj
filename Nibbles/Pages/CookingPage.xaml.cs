@@ -10,6 +10,7 @@ namespace Nibbles;
 [QueryProperty(nameof(RecipeId), "recipeId")]
 [QueryProperty(nameof(Resume), "resume")]
 [QueryProperty(nameof(InitialMultiplier), "multiplier")]
+[QueryProperty(nameof(TimerStep), "timerStep")]
 public partial class CookingPage : ContentPage
 {
     private readonly CookingSessionStore sessions;
@@ -26,6 +27,7 @@ public partial class CookingPage : ContentPage
     public string RecipeId { get; set; } = "";
     public bool Resume { get; set; }
     public string InitialMultiplier { get; set; } = "1";
+    public int TimerStep { get; set; } = -1;
 
     public CookingPage(ReceipeAPIService service, CookingSessionStore sessions)
     {
@@ -56,8 +58,12 @@ public partial class CookingPage : ContentPage
             Window.Stopped += Window_Deactivated;
             Window.Resumed += Window_Activated;
         }
-        if (AppDialogs.IsOpen)
+        if (AppDialogs.IsOpen || (TimerUI.KeepScreenAwake && loaded))
+        {
+            DeviceDisplay.Current.KeepScreenOn = true;
+            if (loaded) timer.Start();
             return;
+        }
         try
         {
             if (loaded && activeDate != DateOnly.FromDateTime(DateTime.Now))
@@ -103,6 +109,11 @@ public partial class CookingPage : ContentPage
                 await RestoreScroll();
                 await SaveSafely();
             }
+            if (TimerStep >= 0)
+            {
+                await RevealTimerStep(TimerStep);
+                TimerStep = -1;
+            }
             if (visible && foreground)
             {
                 DeviceDisplay.Current.KeepScreenOn = true;
@@ -118,7 +129,7 @@ public partial class CookingPage : ContentPage
         visible = false;
         foreground = false;
         timer.Stop();
-        DeviceDisplay.Current.KeepScreenOn = false;
+        DeviceDisplay.Current.KeepScreenOn = TimerUI.KeepScreenAwake || AppDialogs.IsOpen;
         if (Window is not null)
         {
             Window.Activated -= Window_Activated;
@@ -247,6 +258,15 @@ public partial class CookingPage : ContentPage
     {
         model.ErrorMessage = $"Could not keep cooking progress. {exception.Message}";
         System.Diagnostics.Debug.WriteLine(exception);
+    }
+    public async Task RevealTimerStep(int step)
+    {
+        model.IsIngredients = false;
+        UpdateLayout();
+        await Task.Delay(150);
+        if (MethodScroll.Content is VerticalStackLayout list &&
+            list.Children.OfType<VisualElement>().FirstOrDefault(view => view.BindingContext is Step item && item.Num == step) is { } target)
+            await MethodScroll.ScrollToAsync(target, ScrollToPosition.Start, false);
     }
     private async void IngredientReference_Tapped(object? sender, IngredientReferenceEventArgs args) =>
         await references.OpenAsync(args);
