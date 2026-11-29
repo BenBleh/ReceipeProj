@@ -11,6 +11,12 @@ public partial class TimerAlerts
     public partial Task<string?> PrepareAsync();
     public partial Task ScheduleAsync(RecipeTimer timer);
     public partial void Cancel(RecipeTimer timer);
-    public partial void PlayForegroundSound();
+    public partial Task SynchronizeAsync(IReadOnlyList<RecipeTimer> timers, bool foreground);
     public partial Task OpenSettingsAsync();
+    public static string? BackgroundLimitation =>
+#if IOS
+        "This iOS build rings continuously while Nibbles is open. In the background, iOS delivers a single notification chime, not a repeating alarm.";
+#else
+        null;
+#endif
 }

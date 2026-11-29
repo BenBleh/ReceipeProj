@@ -8,7 +8,7 @@ public sealed class RecipeTimerStore(string path)
     public async Task<List<RecipeTimer>> ReadAsync()
     {
         if (!File.Exists(path)) return [];
-        await using var stream = File.OpenRead(path);
+        await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         var timers = await JsonSerializer.DeserializeAsync<List<RecipeTimer>>(stream)
             ?? throw new InvalidDataException("Saved timers are empty or invalid.");
         if (timers.Select(timer => timer.Id).Distinct().Count() != timers.Count ||

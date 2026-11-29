@@ -16,6 +16,10 @@ public sealed record RecipeTimer
     public RecipeTimerState State { get; init; } = RecipeTimerState.Running;
     public bool AlertsEnabled { get; init; }
 
+    public bool ShouldRing(DateTimeOffset now, bool foreground) =>
+        (State == RecipeTimerState.Finished || State == RecipeTimerState.Running && DueUtc <= now) &&
+        (AlertsEnabled || foreground);
+
     public TimeSpan Remaining(DateTimeOffset now) => TimeSpan.FromSeconds(State switch
     {
         RecipeTimerState.Running => Math.Clamp((DueUtc - now).TotalSeconds, 0, DurationSeconds),

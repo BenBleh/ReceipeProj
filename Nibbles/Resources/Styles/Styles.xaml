@@ -91,6 +91,10 @@
         <Setter Property="BorderWidth" Value="1" />
         <Setter Property="Padding" Value="16,10" />
     </Style>
+    <Style x:Key="AlarmButton" TargetType="Button" BasedOn="{StaticResource BaseButton}">
+        <Setter Property="BackgroundColor" Value="#FFF6AB" />
+        <Setter Property="TextColor" Value="#213E39" />
+    </Style>
     <Style x:Key="DangerButton" TargetType="Button" BasedOn="{StaticResource BaseButton}">
         <Setter Property="BackgroundColor" Value="{AppThemeBinding Light=#A43632, Dark=#723A35}" />
         <Setter Property="TextColor" Value="White" />

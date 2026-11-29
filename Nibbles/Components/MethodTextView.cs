@@ -105,9 +105,11 @@ public sealed class MethodTextView : ContentView
             var button = new Button
             {
                 Text = existing is null ? item.Text + " timer" : existing.State == RecipeTimerState.Finished
-                    ? "Timer finished" : existing.Action + " timer",
-                Style = (Style)Application.Current!.Resources["SecondaryButton"], Padding = new Thickness(12, 10),
-                Margin = new Thickness(0, 0, 8, 8), AutomationId = "MethodTimer"
+                    ? "Alarm ringing" : existing.Action + " timer",
+                Style = (Style)Application.Current!.Resources["SecondaryButton"],
+                Padding = new Thickness(12, 10),
+                Margin = new Thickness(0, 0, 8, 8),
+                AutomationId = "MethodTimer"
             };
             ButtonIcon.SetGlyph(button, IconFont.Timer);
             button.Clicked += async (_, _) =>

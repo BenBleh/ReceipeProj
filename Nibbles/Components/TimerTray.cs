@@ -6,15 +6,13 @@ namespace Nibbles.Components;
 
 public sealed class TimerTray : ContentView
 {
-    public static readonly BindableProperty ShowWhenEmptyProperty = BindableProperty.Create(
-        nameof(ShowWhenEmpty), typeof(bool), typeof(TimerTray), false);
-    public bool ShowWhenEmpty { get => (bool)GetValue(ShowWhenEmptyProperty); set => SetValue(ShowWhenEmptyProperty, value); }
     private readonly Label origin = new() { FontFamily = "OpenSansSemibold", FontSize = 13 };
     private readonly Label remaining = new() { FontFamily = "OpenSansSemibold", FontSize = 28, AutomationId = "TrayCountdown" };
     private readonly Label error = new() { FontSize = 13, AutomationId = "TimerTrayError", IsVisible = false };
     private readonly Button primary = new() { MinimumWidthRequest = 48, Padding = 12 };
     private readonly Button all = new() { Text = "Timers", AutomationId = "OpenTimers" };
-    private readonly Button restart = new() { Text = "Restart", IsVisible = false };
+    private readonly Label alarmHint = new() { Text = "Sound repeats until you press Stop.", FontSize = 13, IsVisible = false };
+    private readonly Button stopAlarm = new() { Text = "Stop alarm", IsVisible = false, AutomationId = "StopAlarm" };
     private readonly VerticalStackLayout rows;
     private readonly Border card;
     private RecipeTimer? shown;
@@ -24,15 +22,16 @@ public sealed class TimerTray : ContentView
     public TimerTray()
     {
         all.Style = (Style)Application.Current!.Resources["SecondaryButton"];
-        restart.Style = all.Style;
+        stopAlarm.Style = (Style)Application.Current.Resources["AlarmButton"];
         ButtonIcon.SetGlyph(all, IconFont.Timer);
-        ButtonIcon.SetGlyph(restart, IconFont.RotateCcw);
+        ButtonIcon.SetGlyph(stopAlarm, IconFont.Square);
         error.Style = (Style)Application.Current.Resources["ErrorLabel"];
         var actions = new Grid { ColumnDefinitions = [new(GridLength.Star), new(GridLength.Auto), new(GridLength.Auto)], ColumnSpacing = 12 };
         actions.Add(remaining); actions.Add(primary, 1); actions.Add(all, 2);
-        rows = new VerticalStackLayout { Spacing = 8, Children = { origin, actions, restart, error } };
+        rows = new VerticalStackLayout { Spacing = 8, Children = { origin, actions, alarmHint, stopAlarm, error } };
         card = new Border { Padding = 16, StrokeThickness = 0, StrokeShape = new RoundRectangle { CornerRadius = 18 }, Content = rows };
         Content = card;
+        IsVisible = false;
         all.Clicked += async (_, _) => await Run(async () =>
         {
             if (Owner() is { } owner) await TimerUI.ShowAsync(owner);
@@ -40,11 +39,11 @@ public sealed class TimerTray : ContentView
         primary.Clicked += async (_, _) => await Run(async () =>
         {
             if (shown is not null) await Service.UpdateAsync(shown.Id, shown.State switch
-            { RecipeTimerState.Running => "pause", RecipeTimerState.Paused => "resume", _ => "done" });
+            { RecipeTimerState.Running => "pause", RecipeTimerState.Paused => "resume", _ => "stop" });
         });
-        restart.Clicked += async (_, _) => await Run(async () =>
+        stopAlarm.Clicked += async (_, _) => await Run(async () =>
         {
-            if (shown is not null) await Service.UpdateAsync(shown.Id, "restart");
+            if (shown is not null) await Service.UpdateAsync(shown.Id, "stop");
         });
         Loaded += async (_, _) =>
         {
@@ -67,23 +66,25 @@ public sealed class TimerTray : ContentView
         shown = Service.Timers.OrderBy(timer => timer.State == RecipeTimerState.Finished ? 0 :
                 timer.State == RecipeTimerState.Running ? 1 : 2)
             .ThenBy(timer => timer.DueUtc).FirstOrDefault();
-        IsVisible = shown is not null || ShowWhenEmpty || Service.Error.Length > 0;
+        IsVisible = shown is not null || Service.Error.Length > 0;
         origin.IsVisible = shown is not null;
         remaining.IsVisible = shown is not null;
-        primary.IsVisible = shown is not null;
-        restart.IsVisible = shown?.State == RecipeTimerState.Finished;
+        primary.IsVisible = shown is not null && shown.State != RecipeTimerState.Finished;
+        all.IsVisible = shown is not null;
+        stopAlarm.IsVisible = alarmHint.IsVisible = shown?.State == RecipeTimerState.Finished;
         all.Text = Service.Timers.Count > 0 ? $"Timers ({Service.Timers.Count})" : "Timers";
         if (shown is not null)
         {
             var title = shown.RecipeTitle.Length > 0
                 ? shown.RecipeTitle + (shown.Step >= 0 ? $" · Step {shown.Step + 1}" : "") : shown.Action;
-            origin.Text = shown.State == RecipeTimerState.Finished ? $"Timer finished · {title}" : $"{title} · {shown.Action}";
+            origin.Text = shown.State == RecipeTimerState.Finished
+                ? $"Alarm ringing · {title} · {shown.Action}" : $"{title} · {shown.Action}";
             remaining.Text = RecipeTimer.Display(shown.Remaining(DateTimeOffset.UtcNow));
-            primary.Text = shown.State == RecipeTimerState.Finished ? "Done" : "";
+            primary.Text = "";
             ButtonIcon.SetGlyph(primary, shown.State switch
-            { RecipeTimerState.Running => IconFont.Pause, RecipeTimerState.Paused => IconFont.Play, _ => IconFont.Check });
+            { RecipeTimerState.Running => IconFont.Pause, _ => IconFont.Play });
             SemanticProperties.SetDescription(primary, shown.State switch
-            { RecipeTimerState.Running => "Pause timer", RecipeTimerState.Paused => "Resume timer", _ => "Acknowledge timer" });
+            { RecipeTimerState.Running => "Pause timer", _ => "Resume timer" });
         }
         card.SetAppThemeColor(BackgroundColorProperty,
             Color.FromArgb(shown?.State == RecipeTimerState.Finished ? "#FFF6AB" : "#E6EEE7"),

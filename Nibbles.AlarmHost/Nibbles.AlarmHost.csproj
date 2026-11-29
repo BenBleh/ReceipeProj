@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\Nibbles\Models\RecipeTimer.cs" Link="RecipeTimer.cs" />
+    <Compile Include="..\Nibbles\Services\RecipeTimerStore.cs" Link="RecipeTimerStore.cs" />
+    <Compile Include="..\Nibbles\Services\MethodDurations.cs" Link="MethodDurations.cs" />
+    <Compile Include="..\Nibbles\Services\AlarmSound.cs" Link="AlarmSound.cs" />
+  </ItemGroup>
+</Project>

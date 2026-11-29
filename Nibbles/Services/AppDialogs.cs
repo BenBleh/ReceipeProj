@@ -1,9 +1,6 @@
-using Microsoft.Maui.Controls.PlatformConfiguration;
 using Microsoft.Maui.Controls.Shapes;
 using Nibbles.Models;
 using Nibbles.Components;
-using iOSPage = Microsoft.Maui.Controls.PlatformConfiguration.iOSSpecific.Page;
-using UIModalPresentationStyle = Microsoft.Maui.Controls.PlatformConfiguration.iOSSpecific.UIModalPresentationStyle;
 
 namespace Nibbles.Services;
 
@@ -50,6 +47,17 @@ public static class AppDialogs
     {
         if (IsOpen)
             throw new InvalidOperationException("An app dialog is already open.");
+        try
+        {
+            IsOpen = true;
+            await ShowPageAsync(owner, dialog);
+            return await dialog.Completion;
+        }
+        finally { IsOpen = false; }
+    }
+
+    internal static async Task ShowPageAsync(Page owner, AppDialogPage dialog)
+    {
 #if WINDOWS
         var focused = owner.Handler?.PlatformView is Microsoft.UI.Xaml.FrameworkElement { XamlRoot: { } root }
             ? Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(root) as Microsoft.UI.Xaml.UIElement : null;
@@ -62,17 +70,15 @@ public static class AppDialogs
 #endif
         try
         {
-            IsOpen = true;
 #if ANDROID
             // Modal pages otherwise retain Android's pan mode, which can hide the actions.
             window?.SetSoftInputMode(Android.Views.SoftInput.AdjustResize);
 #endif
             await owner.Navigation.PushModalAsync(dialog, false);
-            return await dialog.Completion;
+            await dialog.Completion;
         }
         finally
         {
-            IsOpen = false;
 #if ANDROID
             if (inputMode.HasValue) window?.SetSoftInputMode(inputMode.Value);
 #endif
@@ -84,26 +90,13 @@ public static class AppDialogs
         }
     }
 
-    private sealed class DialogPage : ContentPage
+    private sealed class DialogPage : AppDialogPage
     {
-        private readonly TaskCompletionSource<string?> completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        private readonly Grid layout;
-        private readonly VerticalStackLayout body = new() { Spacing = 16 };
-        private readonly ScrollView scroll;
-        private readonly Border card;
-        private readonly Label heading;
-        private readonly VerticalStackLayout buttons = new() { Spacing = 12 };
         private readonly Entry? input;
         private readonly Label error = new() { IsVisible = false, AutomationId = "DialogError" };
         private readonly Button? safe;
         private readonly Func<string, string?>? inputValidator;
         private Button? submitButton;
-        private readonly bool sheet;
-        private bool closing;
-#if WINDOWS
-        private Microsoft.UI.Xaml.FrameworkElement? nativeLayout;
-#endif
-        public Task<string?> Completion => completion.Task;
 
         public DialogPage(string title, string message, string accept, string? cancel, bool destructive,
             string? initialValue = null, int maxLength = 100, Func<string, string?>? validate = null) : this(title, false)
@@ -113,8 +106,13 @@ public static class AppDialogs
             if (initialValue is not null)
             {
                 body.Add(new Label { Text = "Group name", FontSize = 13 });
-                input = new Entry { Text = initialValue, MaxLength = maxLength, ReturnType = ReturnType.Done,
-                    AutomationId = "DialogInput" };
+                input = new Entry
+                {
+                    Text = initialValue,
+                    MaxLength = maxLength,
+                    ReturnType = ReturnType.Done,
+                    AutomationId = "DialogInput"
+                };
                 SemanticProperties.SetDescription(input, "Group name");
                 var field = new Border { Style = Resource<Style>("Field"), Content = input };
                 body.Add(field);
@@ -166,7 +164,9 @@ public static class AppDialogs
                 var incoming = ingredients.Count - alreadyHere;
                 var option = new RadioButton
                 {
-                    Content = name, GroupName = radioGroup, MinimumHeightRequest = 48,
+                    Content = name,
+                    GroupName = radioGroup,
+                    MinimumHeightRequest = 48,
                     HorizontalOptions = LayoutOptions.Fill
                 };
                 var rows = new VerticalStackLayout { Spacing = 4 };
@@ -175,7 +175,9 @@ public static class AppDialogs
                     rows.Add(new Label
                     {
                         Text = incoming == 0 ? "Already in this group" : $"{alreadyHere} already here; {incoming} will move",
-                        Style = Resource<Style>("MutedLabel"), FontSize = 12, Margin = new Thickness(44, 0, 0, 0)
+                        Style = Resource<Style>("MutedLabel"),
+                        FontSize = 12,
+                        Margin = new Thickness(44, 0, 0, 0)
                     });
                 var destinationCard = IngredientCard(rows);
                 destinationCard.SetAppThemeColor(BackgroundColorProperty, Resource<Color>("Surface"), Resource<Color>("DarkCanvas"));
@@ -249,10 +251,18 @@ public static class AppDialogs
                 line.SetBinding(Label.TextProperty, nameof(Ingredient.DisplayDescription));
                 rows.Add(line);
                 if (multiplier != 1)
-                    rows.Add(new Label { Text = $"Original: {ingredient.FQIngrediantDescription}", FontSize = 14,
-                        Style = Resource<Style>("MutedLabel") });
-                var review = new Label { Text = "Review manually · amount unchanged", FontSize = 12,
-                    Style = Resource<Style>("MutedLabel") };
+                    rows.Add(new Label
+                    {
+                        Text = $"Original: {ingredient.FQIngrediantDescription}",
+                        FontSize = 14,
+                        Style = Resource<Style>("MutedLabel")
+                    });
+                var review = new Label
+                {
+                    Text = "Review manually · amount unchanged",
+                    FontSize = 12,
+                    Style = Resource<Style>("MutedLabel")
+                };
                 review.SetBinding(IsVisibleProperty, nameof(Ingredient.ScalingNeedsReview));
                 rows.Add(review);
                 if (groupReference is null) body.Add(IngredientCard(rows));
@@ -271,88 +281,38 @@ public static class AppDialogs
 
         private static Border IngredientCard(View content)
         {
-            var card = new Border { Padding = 16, StrokeThickness = 0,
-                StrokeShape = new RoundRectangle { CornerRadius = 16 }, Content = content };
+            var card = new Border
+            {
+                Padding = 16,
+                StrokeThickness = 0,
+                StrokeShape = new RoundRectangle { CornerRadius = 16 },
+                Content = content
+            };
             card.SetAppThemeColor(BackgroundColorProperty, Resource<Color>("Tint"), Resource<Color>("DarkSurface"));
             return card;
         }
 
-        private DialogPage(string title, bool sheet)
+        private DialogPage(string title, bool sheet) : base(title, sheet)
         {
-            this.sheet = sheet;
-            if (sheet) body.Spacing = 12;
             error.Style = Resource<Style>("ErrorLabel");
-            Title = title;
-            SafeAreaEdges = SafeAreaEdges.All;
-            BackgroundColor = Color.FromArgb("#70000000");
-            Shell.SetPresentationMode(this, PresentationMode.ModalNotAnimated);
-            iOSPage.SetModalPresentationStyle(On<iOS>(), UIModalPresentationStyle.OverFullScreen);
-            heading = new Label { Text = title, Style = Resource<Style>("PageHeading"), FontSize = 25 };
-            if (sheet) heading.Margin = new Thickness(0, 0, 0, 12);
-            SemanticProperties.SetHeadingLevel(heading, SemanticHeadingLevel.Level1);
-            scroll = new ScrollView { Content = body };
-            var content = new Grid
-            {
-                RowDefinitions = [new(GridLength.Auto), new(GridLength.Auto), new(GridLength.Auto)],
-                RowSpacing = sheet ? 12 : 24
-            };
-            content.Add(heading);
-            content.Add(scroll, 0, 1);
-            content.Add(buttons, 0, 2);
-            card = new Border
-            {
-                Padding = 24, StrokeThickness = 0, StrokeShape = new RoundRectangle { CornerRadius = 22 },
-                Content = content, HorizontalOptions = LayoutOptions.Center, VerticalOptions = LayoutOptions.Center,
-                AutomationId = "DialogCard"
-            };
-            card.SetAppThemeColor(BackgroundColorProperty, Resource<Color>("Surface"), Resource<Color>("DarkSurface"));
-            layout = new Grid { SafeAreaEdges = SafeAreaEdges.All };
-            if (sheet)
-            {
-                var backdrop = new BoxView { Color = Colors.Transparent, AutomationId = "DialogBackdrop" };
-                var tap = new TapGestureRecognizer();
-                tap.Tapped += async (_, args) =>
-                {
-                    if (args.GetPosition(layout) is { } point && !card.Bounds.Contains(point))
-                        await Close(null);
-                };
-                backdrop.GestureRecognizers.Add(tap);
-                layout.Add(backdrop);
-            }
-            layout.Add(card);
-            Content = layout;
-            layout.SizeChanged += (_, _) => UpdateSize();
-            Loaded += (_, _) =>
-            {
-                UpdateSize();
-#if WINDOWS
-                nativeLayout = layout.Handler?.PlatformView as Microsoft.UI.Xaml.FrameworkElement;
-                if (nativeLayout is not null)
-                {
-                    nativeLayout.TabFocusNavigation = Microsoft.UI.Xaml.Input.KeyboardNavigationMode.Cycle;
-                    nativeLayout.PreviewKeyDown += KeyDown;
-                }
-#endif
-                Dispatcher.Dispatch(() =>
-                {
-                    if (input is not null)
-                    {
-                        input.Focus();
-                        input.CursorPosition = 0;
-                        input.SelectionLength = input.Text?.Length ?? 0;
-                    }
-                    else safe?.Focus();
-                    SemanticScreenReader.Default.Announce(title);
-                });
-            };
         }
 
-        private static T Resource<T>(string key) => (T)Application.Current!.Resources[key];
+        protected override void FocusContent()
+        {
+            if (input is not null)
+            {
+                input.Focus();
+                input.CursorPosition = 0;
+                input.SelectionLength = input.Text?.Length ?? 0;
+            }
+            else safe?.Focus();
+        }
         private static Button MakeButton(string text, string? style = null)
         {
             var button = new Button
             {
-                Text = text, MinimumHeightRequest = 48,
+                Text = text,
+                MinimumHeightRequest = 48,
                 Style = Resource<Style>(style ?? "BaseButton")
             };
             var glyph = text switch
@@ -368,20 +328,6 @@ public static class AppDialogs
             };
             if (glyph is not null) ButtonIcon.SetGlyph(button, glyph);
             return button;
-        }
-
-        private void UpdateSize()
-        {
-            if (layout.Width <= 0 || layout.Height <= 0)
-                return;
-            var phone = DeviceInfo.Idiom == DeviceIdiom.Phone;
-            card.Margin = sheet && phone ? new Thickness(12, 24) : new Thickness(24);
-            card.WidthRequest = Math.Min(500, Math.Max(1, layout.Width - card.Margin.HorizontalThickness));
-            card.VerticalOptions = sheet && phone ? LayoutOptions.End : LayoutOptions.Center;
-            var width = Math.Max(1, card.WidthRequest - card.Padding.HorizontalThickness);
-            var fixedHeight = heading.Measure(width, double.PositiveInfinity).Height +
-                buttons.Measure(width, double.PositiveInfinity).Height + (sheet ? 84 : 96);
-            scroll.MaximumHeightRequest = Math.Max(48, layout.Height - card.Margin.VerticalThickness - fixedHeight);
         }
 
         private async Task Submit(string accept)
@@ -411,51 +357,5 @@ public static class AppDialogs
             error.IsVisible = showError && message is not null;
         }
 
-        private async Task Close(string? result)
-        {
-            if (closing)
-                return;
-            closing = true;
-            try
-            {
-                await Navigation.PopModalAsync(false);
-                completion.TrySetResult(result);
-            }
-            catch (Exception exception)
-            {
-                closing = false;
-                System.Diagnostics.Debug.WriteLine(exception);
-                error.Text = $"Could not close this dialog. {exception.Message}";
-                SemanticProperties.SetDescription(error, error.Text);
-                error.IsVisible = true;
-                if (!body.Children.Contains(error)) body.Add(error);
-                UpdateSize();
-            }
-        }
-
-        protected override bool OnBackButtonPressed()
-        {
-            _ = Close(null);
-            return true;
-        }
-
-        protected override void OnDisappearing()
-        {
-#if WINDOWS
-            if (nativeLayout is not null) nativeLayout.PreviewKeyDown -= KeyDown;
-#endif
-            base.OnDisappearing();
-            if (!closing) completion.TrySetResult(null);
-        }
-
-#if WINDOWS
-        private async void KeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs args)
-        {
-            if (args.Key != Windows.System.VirtualKey.Escape)
-                return;
-            args.Handled = true;
-            await Close(null);
-        }
-#endif
     }
 }

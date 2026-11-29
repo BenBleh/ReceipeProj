@@ -17,8 +17,7 @@ public static class TimerUI
         try
         {
             var sheet = new TimerPage(Service, recipe, step, duration, timerId);
-            await owner.Navigation.PushModalAsync(sheet, false);
-            await sheet.Completion;
+            await AppDialogs.ShowPageAsync(owner, sheet);
         }
         finally { IsOpen = false; KeepScreenAwake = false; }
     }

@@ -1,7 +1,8 @@
 # Nibbles redesign
 
 `Nibbles-redesign.fig` is the editable OpenPencil design, containing the approved
-1.2.0 screens and the approved revisions below, updated through 1.11.0. Open it in OpenPencil to
+1.2.0 screens and the approved revisions below, including the page 16 timer
+adjustments implemented in 1.12.0. Open it in OpenPencil to
 continue designing. `Nibbles-overview.png`, the screen overviews,
 and `previews` provide quick references; `assets` contains the approved mascot,
 recipe-photo references, app icon, and launch artwork.
@@ -19,14 +20,45 @@ dark mode, with berry-coloured versions in light mode.
 Cooking time is no longer displayed or editable. Existing `TimeToComplete`
 metadata is retained only for lossless compatibility with stored recipes.
 
-## Recipe timers and screen awake - page 16, implemented in 1.11.0
+## Timer alarm and bottom-sheet adjustments - page 16, implemented in 1.12.0
+
+The revised page 16 and [overview](previews/recipe-timers-overview.png) show
+the three approved adjustments implemented in 1.12.0. Canvas review-status notes
+record the design at approval; they do not describe the current app release.
+
+- At expiry, enter **Alarm ringing** and repeat the alarm sound until the user
+  presses **Stop alarm** in the tray, timer sheet or native alarm. Dismissing a
+  sheet or notification does not acknowledge or silence it. Stop alarm is
+  immediate and only affects that alarm; other timers remain independent.
+- Hide the entire timer section when no timers exist, including in cook mode.
+  Running, paused and ringing timers retain access; remove the tray after the
+  final timer is stopped or acknowledged. Duration actions still create timers.
+- Reuse the existing `AppDialogs` bottom-sheet component for creation,
+  management and permission prompts, without a Close/X button. Outside tap,
+  Back or Escape dismisses the sheet without stopping timers. Dismissing
+  creation discards the unstarted draft. Preserve the shared responsive layout,
+  safe areas, keyboard handling and accessibility.
+
+Example **08 - Ringing alarm management** and its
+[preview](previews/recipe-timers-ringing.png) show the explicit Stop alarm
+action alongside another paused timer. Existing awake behaviour is unchanged.
+Android uses looping alarm audio in a media-playback foreground service with
+native Stop actions. Windows bundles a dedicated, self-contained alarm helper;
+it observes the locally saved timer state and continues after the main app
+closes. Atomic timer-file replacement remains safe while the helper reads it.
+iOS explicitly offers a single background chime or foreground-only alarms;
+its foreground audio loops until Stop. Mac Catalyst remains foreground-only.
+Android/Windows native alarm behaviour was exercised; Apple changes were
+type-checked, not device-tested.
+
+## Recipe timers and screen awake - original behaviour shipped in 1.11.0
 
 Page **16 - Recipe timers and screen awake** specifies multiple local timers
 labelled by recipe, step and action, with completion notifications when the app
-is in the background. The [overview](previews/recipe-timers-overview.png) shows
-duration actions, starting a timer, the fixed cooking tray, running/paused timers,
-completion and unavailable-notification states. The approved design is implemented;
-timers are local to the device and do not change recipe data.
+is in the background. The original approved design was implemented in 1.11.0;
+the current overview includes the approved revisions above. The following records
+the shipped behaviour, not those revisions. Timers are local to the device and
+do not change recipe data.
 
 Example **07 - Leave the recipe** shows the library with a running timer in a
 fixed tray above Add recipe, labelled by its originating recipe and step.

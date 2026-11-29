@@ -25,8 +25,8 @@
 		<ApplicationId>com.companyname.nibbles</ApplicationId>
 
 		<!-- Versions -->
-		<ApplicationDisplayVersion>1.11.0</ApplicationDisplayVersion>
-		<ApplicationVersion>17</ApplicationVersion>
+		<ApplicationDisplayVersion>1.12.0</ApplicationDisplayVersion>
+		<ApplicationVersion>18</ApplicationVersion>
 		<NibblesGitHubTokenFile Condition="'$(NibblesGitHubTokenFile)' == ''">$(NIBBLES_GITHUB_TOKEN_FILE)</NibblesGitHubTokenFile>
 		<NibblesApifyTokenFile Condition="'$(NibblesApifyTokenFile)' == ''">$(NIBBLES_APIFY_TOKEN_FILE)</NibblesApifyTokenFile>
 
@@ -80,6 +80,17 @@
     <PackageReference Include="Microsoft.Toolkit.Uwp.Notifications" Version="7.1.3" />
     <PackageReference Include="System.Drawing.Common" Version="10.0.15" />
   </ItemGroup>
+
+  <Target Name="BuildWindowsAlarmHost" BeforeTargets="AssignTargetPaths"
+          Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows' and '$(DesignTimeBuild)' != 'true'">
+    <MSBuild Projects="..\Nibbles.AlarmHost\Nibbles.AlarmHost.csproj" Targets="Restore;Publish"
+             RemoveProperties="TargetFramework;TargetFrameworks;RuntimeIdentifiers;UseMaui"
+             Properties="Configuration=$(Configuration);RuntimeIdentifier=win-x64;PublishDir=$(MSBuildProjectDirectory)\obj\alarm-host\$(Configuration)\" />
+    <ItemGroup>
+      <Content Include="$(MSBuildProjectDirectory)\obj\alarm-host\$(Configuration)\Nibbles.AlarmHost.exe"
+               Link="AlarmHost\Nibbles.AlarmHost.exe" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
 
   <ItemGroup>
 	  <MauiXaml Update="Components\PawCheckbox.xaml">

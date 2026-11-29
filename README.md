@@ -4,6 +4,29 @@ Vehicle to practice API creation and Agular/Typescript sites!
 The approved Nibbles redesign, assets, ingredient-group schema, and deployment
 notes are in [Design](Design/README.md).
 
+## Repeating timer alarms and shared sheets (1.12.0 private builds)
+
+Completed timers ring until **Stop alarm**, rather than playing a single chime.
+Android uses an alarm-audio foreground service with native Stop actions;
+Windows includes a small private alarm helper that continues after the main app
+closes. Stopping one alarm leaves other timers running or ringing.
+Sound volume, Do Not Disturb and platform force-stop/shutdown restrictions apply.
+
+Timer creation and management now reuse the app's shared bottom sheets, with
+outside-tap, Back and Escape dismissal and no Close button. Dismissal never
+stops a timer or acknowledges an alarm. With no timers, the entire timer tray
+is hidden, including in cooking. Paused timers remain accessible, and cook-mode
+screen-awake behaviour is retained.
+
+iOS explicitly offers a background notification chime or foreground-only mode;
+continuous ringing is supported while the app is foreground, not promised in
+the background on this build. Mac Catalyst remains foreground-only.
+
+Private packages are in `artifacts\Nibbles\1.12.0`:
+`Nibbles-1.12.0-Windows-x64-Setup.exe` and `Nibbles-1.12.0-Android.apk`
+(Android version code 18, ARM64/x64, unchanged signing identity).
+They contain private credentials and must not be uploaded publicly.
+
 ## Compact search and details (1.10.1 private builds)
 
 Searching keeps the browsing grid's card widths and title sizes, including two

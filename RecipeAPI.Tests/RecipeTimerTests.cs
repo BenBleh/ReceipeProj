@@ -21,6 +21,22 @@ public sealed class RecipeTimerTests
     }
 
     [Fact]
+    public void ExpiredAlarmsRemainRingingUntilRemovedAndRespectForegroundOnlyMode()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var alarm = new RecipeTimer { Action = "Chicken", DurationSeconds = 30, DueUtc = now, AlertsEnabled = true };
+        Assert.True(alarm.ShouldRing(now, false));
+        Assert.True(alarm.Reconcile(now).ShouldRing(now.AddHours(8), false));
+        Assert.False((alarm with { State = RecipeTimerState.Paused }).ShouldRing(now, true));
+        Assert.False((alarm with { DueUtc = now.AddMinutes(1) }).ShouldRing(now, true));
+        var foregroundOnly = alarm with { AlertsEnabled = false };
+        Assert.False(foregroundOnly.ShouldRing(now, false));
+        Assert.True(foregroundOnly.ShouldRing(now, true));
+        var simultaneous = new[] { alarm.Reconcile(now), alarm with { Id = Guid.NewGuid() } };
+        Assert.Contains(simultaneous.Where(timer => timer.Id != alarm.Id), timer => timer.ShouldRing(now, false));
+    }
+
+    [Fact]
     public void DistinctDurationsAndVagueOrInvalidTextRemainDistinct()
     {
         var durations = MethodDurations.Find("Simmer 10-15 min, then rest 2 minutes. Heat to 180 degrees.");

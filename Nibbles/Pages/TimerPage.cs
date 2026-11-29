@@ -6,59 +6,35 @@ using Nibbles.Services;
 
 namespace Nibbles;
 
-public sealed class TimerPage : ContentPage
+public sealed class TimerPage : AppDialogPage
 {
     private readonly RecipeTimerService service;
     private readonly Recipe? recipe;
     private readonly Step? step;
     private readonly MethodDuration? duration;
-    private readonly TaskCompletionSource completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    private readonly VerticalStackLayout body = new() { Spacing = 16 };
     private readonly Label error = new() { AutomationId = "TimerError", IsVisible = false };
-    private readonly Entry label = new() { Placeholder = "Timer label", MaxLength = 100, AutomationId = "TimerLabel" };
-    private readonly Entry hours = new() { Text = "0", Keyboard = Keyboard.Numeric, AutomationId = "TimerHours" };
-    private readonly Entry minutes = new() { Text = "0", Keyboard = Keyboard.Numeric, AutomationId = "TimerMinutes" };
-    private readonly Entry seconds = new() { Text = "0", Keyboard = Keyboard.Numeric, AutomationId = "TimerSeconds" };
+    private Entry label = LabelInput();
+    private Entry hours = TimeInput("TimerHours");
+    private Entry minutes = TimeInput("TimerMinutes");
+    private Entry seconds = TimeInput("TimerSeconds");
     private readonly Dictionary<Guid, Label> countdowns = [];
-    private readonly Label heading;
-    private bool editing, busy, closing;
+    private bool editing, busy, manual;
     private string listState = "";
     private Guid? focusId;
-    public Task Completion => completion.Task;
+    protected override bool CanDismiss => !busy;
 
     public TimerPage(RecipeTimerService service, Recipe? recipe, Step? step, MethodDuration? duration, Guid? timerId)
+        : base(duration is not null ? "Start timer" : "Timers", true)
     {
         this.service = service; this.recipe = recipe; this.step = step; this.duration = duration; focusId = timerId;
         editing = duration is not null;
-        heading = new Label { Text = editing ? "Start timer" : "Timers", Style = ResourceStyle("PageHeading") };
-        var close = Button("Close", IconFont.CircleX, "QuietButton");
-        close.AutomationId = "CloseTimers";
-        close.Clicked += async (_, _) => await Close();
-        var header = new Grid { ColumnDefinitions = [new(GridLength.Star), new(GridLength.Auto)] };
-        header.Add(heading); header.Add(close, 1);
         error.Style = ResourceStyle("ErrorLabel");
-        var content = new VerticalStackLayout { Spacing = 20, Padding = 24, Children = { header, error, body } };
-        var card = new Border
-        {
-            StrokeThickness = 0, StrokeShape = new RoundRectangle { CornerRadius = 24 },
-            MaximumWidthRequest = 600, MaximumHeightRequest = 720,
-            HorizontalOptions = LayoutOptions.Fill, VerticalOptions = LayoutOptions.End,
-            Content = new ScrollView { Content = content }
-        };
-        card.SetAppThemeColor(BackgroundColorProperty, Color.FromArgb("#F7F5F0"), Color.FromArgb("#172320"));
-        var layout = new Grid();
-        layout.Add(card);
-        BackgroundColor = Color.FromArgb("#66172320");
-        Content = layout;
         if (editing) ShowEditor();
-#if IOS
-        Microsoft.Maui.Controls.PlatformConfiguration.iOSSpecific.Page.SetModalPresentationStyle(
-            this.On<Microsoft.Maui.Controls.PlatformConfiguration.iOS>(),
-            Microsoft.Maui.Controls.PlatformConfiguration.iOSSpecific.UIModalPresentationStyle.OverFullScreen);
-#endif
     }
 
     private static Style ResourceStyle(string key) => (Style)Application.Current!.Resources[key];
+    private static Entry LabelInput() => new() { Placeholder = "Timer label", MaxLength = 100, AutomationId = "TimerLabel" };
+    private static Entry TimeInput(string id) => new() { Text = "0", Keyboard = Keyboard.Numeric, AutomationId = id };
     private static Button Button(string text, string glyph, string? style = null)
     {
         var button = new Button { Text = text };
@@ -84,6 +60,11 @@ public sealed class TimerPage : ContentPage
     private void ShowEditor()
     {
         body.Clear();
+        label = LabelInput();
+        hours = TimeInput("TimerHours");
+        minutes = TimeInput("TimerMinutes");
+        seconds = TimeInput("TimerSeconds");
+        body.Add(error);
         countdowns.Clear();
         heading.Text = "Start timer";
         if (recipe is not null) body.Add(new Label
@@ -94,7 +75,7 @@ public sealed class TimerPage : ContentPage
         label.Text = step is not null ? $"Step {step.Num + 1}" : "";
         body.Add(new Label { Text = "Label", FontFamily = "OpenSansSemibold" });
         body.Add(new Border { Style = ResourceStyle("Field"), Content = label });
-        if (duration is not null)
+        if (duration is not null && !manual)
         {
             body.Add(new Label { Text = "Recipe says " + duration.Text });
             if (duration.IsRange)
@@ -114,7 +95,8 @@ public sealed class TimerPage : ContentPage
         else SetDuration(0);
         var inputs = new Grid
         {
-            ColumnDefinitions = [new(GridLength.Star), new(GridLength.Star), new(GridLength.Star)], ColumnSpacing = 12
+            ColumnDefinitions = [new(GridLength.Star), new(GridLength.Star), new(GridLength.Star)],
+            ColumnSpacing = 12
         };
         var index = 0;
         foreach (var (name, input) in new[] { ("Hours", hours), ("Minutes", minutes), ("Seconds", seconds) })
@@ -122,7 +104,8 @@ public sealed class TimerPage : ContentPage
             SemanticProperties.SetDescription(input, "Timer " + name.ToLowerInvariant());
             inputs.Add(new VerticalStackLayout
             {
-                Spacing = 8, Children = { new Label { Text = name }, new Border { Style = ResourceStyle("Field"), Content = input } }
+                Spacing = 8,
+                Children = { new Label { Text = name }, new Border { Style = ResourceStyle("Field"), Content = input } }
             }, index++);
         }
         body.Add(inputs);
@@ -133,6 +116,7 @@ public sealed class TimerPage : ContentPage
         var cancel = Button("Cancel", IconFont.CircleX, "SecondaryButton");
         cancel.Clicked += async (_, _) => await Close();
         body.Add(cancel);
+        UpdateSize();
     }
 
     private void SetDuration(double value)
@@ -154,28 +138,36 @@ public sealed class TimerPage : ContentPage
         var alertsEnabled = limitation is null;
         if (limitation is not null)
         {
-            var choice = await AppDialogs.ChooseAsync(this, limitation, ["Open settings", "Start without alerts"]);
+            var choice = await AppDialogs.ChooseAsync(this, limitation, ["Open settings", "Start without background alarms"]);
             if (choice == "Open settings") { await service.OpenSettingsAsync(); return; }
-            if (choice != "Start without alerts") return;
+            if (choice != "Start without background alarms") return;
+        }
+        else if (TimerAlerts.BackgroundLimitation is { } backgroundLimitation)
+        {
+            var choice = await AppDialogs.ChooseAsync(this, backgroundLimitation,
+                ["Start with background chime", "Start without background alarms"]);
+            if (choice is null) return;
+            alertsEnabled = choice == "Start with background chime";
         }
         async Task<RecipeTimer> SaveTimer(bool alerts) => await service.StartAsync(
             recipe?.Id ?? "", recipe?.Title ?? "", step?.Num ?? -1, label.Text,
-            duration is not null ? $"{recipe?.Id}:{step?.Num}:{duration.Start}:{duration.Text}" : "",
+            duration is not null && !manual ? $"{recipe?.Id}:{step?.Num}:{duration.Start}:{duration.Text}" : "",
             (long)h * 3600 + m * 60 + s, alerts);
         RecipeTimer timer;
         try { timer = await SaveTimer(alertsEnabled); }
         catch (TimerAlertException exception)
         {
             System.Diagnostics.Debug.WriteLine(exception);
-            var choice = await AppDialogs.ChooseAsync(this, exception.Message, ["Open settings", "Start without alerts"]);
+            var choice = await AppDialogs.ChooseAsync(this, exception.Message, ["Open settings", "Start without background alarms"]);
             if (choice == "Open settings") { await service.OpenSettingsAsync(); return; }
-            if (choice != "Start without alerts") return;
+            if (choice != "Start without background alarms") return;
             timer = await SaveTimer(false);
         }
         focusId = timer.Id;
         editing = false;
         listState = "";
         Changed(this, EventArgs.Empty);
+        UpdateSize();
     }
 
     private void Changed(object? sender, EventArgs args)
@@ -191,7 +183,7 @@ public sealed class TimerPage : ContentPage
 
     private void ShowList()
     {
-        body.Clear(); countdowns.Clear(); heading.Text = "Timers";
+        body.Clear(); body.Add(error); countdowns.Clear(); heading.Text = "Timers";
         if (service.Timers.Count == 0) body.Add(new Label { Text = "No timers", Style = ResourceStyle("MutedLabel") });
         foreach (var timer in service.Timers.OrderBy(timer => timer.Id == focusId ? 0 : 1)
             .ThenBy(timer => timer.State).ThenBy(timer => timer.DueUtc))
@@ -216,36 +208,58 @@ public sealed class TimerPage : ContentPage
             rows.Add(new Label
             {
                 Text = $"{timer.Action} · {RecipeTimer.Display(TimeSpan.FromSeconds(timer.DurationSeconds))}" +
-                    (timer.AlertsEnabled ? "" : " · Alerts off"), Style = ResourceStyle("MutedLabel"), FontSize = 13
+                    (timer.AlertsEnabled ? "" : " · Background alarms off"),
+                Style = ResourceStyle("MutedLabel"),
+                FontSize = 13
             });
             var countdown = new Label { FontSize = 32, FontFamily = "OpenSansSemibold", AutomationId = "TimerCountdown" };
             countdowns.Add(timer.Id, countdown); rows.Add(countdown);
-            rows.Add(new Label { Text = timer.State == RecipeTimerState.Finished ? "Timer finished" : timer.State.ToString() });
-            var actions = new Grid { ColumnDefinitions = [new(GridLength.Star), new(GridLength.Star)], ColumnSpacing = 12 };
-            var primaryAction = timer.State switch { RecipeTimerState.Running => "pause", RecipeTimerState.Paused => "resume", _ => "done" };
-            var primary = Button(timer.State switch { RecipeTimerState.Running => "Pause", RecipeTimerState.Paused => "Resume", _ => "Done" },
-                timer.State switch { RecipeTimerState.Running => IconFont.Pause, RecipeTimerState.Paused => IconFont.Play, _ => IconFont.Check });
-            primary.AutomationId = "Timer" + primaryAction;
-            primary.Clicked += async (_, _) => await Act(() => service.UpdateAsync(timer.Id, primaryAction));
-            var secondary = Button(timer.State == RecipeTimerState.Finished ? "Restart" : "Stop",
-                timer.State == RecipeTimerState.Finished ? IconFont.RotateCcw : IconFont.Square,
-                timer.State == RecipeTimerState.Finished ? "SecondaryButton" : "DangerButton");
-            secondary.AutomationId = timer.State == RecipeTimerState.Finished ? "Timerrestart" : "Timerstop";
-            secondary.Clicked += async (_, _) => await Act(async () =>
+            rows.Add(new Label
             {
-                if (timer.State == RecipeTimerState.Finished) await service.UpdateAsync(timer.Id, "restart");
-                else if (await AppDialogs.ConfirmAsync(this, "Stop timer?", $"{timer.Action} will be cancelled.", "Stop timer", destructive: true))
-                    await service.UpdateAsync(timer.Id, "stop");
+                Text = timer.State == RecipeTimerState.Finished
+                ? "Ringing · Sound repeats until Stop" : timer.State.ToString()
             });
-            actions.Add(primary); actions.Add(secondary, 1); rows.Add(actions);
+            if (timer.State == RecipeTimerState.Finished)
+            {
+                var stop = Button("Stop alarm", IconFont.Square, "AlarmButton");
+                stop.AutomationId = "TimerstopAlarm";
+                stop.Clicked += async (_, _) => await Act(() => service.UpdateAsync(timer.Id, "stop"));
+                rows.Add(stop);
+            }
+            else
+            {
+                var actions = new Grid { ColumnDefinitions = [new(GridLength.Star), new(GridLength.Star)], ColumnSpacing = 12 };
+                var primaryAction = timer.State == RecipeTimerState.Running ? "pause" : "resume";
+                var primary = Button(timer.State == RecipeTimerState.Running ? "Pause" : "Resume",
+                    timer.State == RecipeTimerState.Running ? IconFont.Pause : IconFont.Play);
+                primary.AutomationId = "Timer" + primaryAction;
+                primary.Clicked += async (_, _) => await Act(() => service.UpdateAsync(timer.Id, primaryAction));
+                var secondary = Button("Stop", IconFont.Square, "DangerButton");
+                secondary.AutomationId = "Timerstop";
+                secondary.Clicked += async (_, _) => await Act(async () =>
+                {
+                    if (await AppDialogs.ConfirmAsync(this, "Stop timer?", $"{timer.Action} will be cancelled.", "Stop timer", destructive: true))
+                        await service.UpdateAsync(timer.Id, "stop");
+                });
+                actions.Add(primary); actions.Add(secondary, 1); rows.Add(actions);
+            }
             var card = new Border { StrokeThickness = 0, StrokeShape = new RoundRectangle { CornerRadius = 18 }, Content = rows };
-            card.SetAppThemeColor(BackgroundColorProperty, Colors.White, Color.FromArgb("#23332D"));
+            card.SetAppThemeColor(BackgroundColorProperty,
+                Color.FromArgb(timer.State == RecipeTimerState.Finished ? "#FFF6AB" : "#FFFFFF"),
+                Color.FromArgb(timer.State == RecipeTimerState.Finished ? "#3D3525" : "#23332D"));
             body.Add(card);
         }
         var add = Button("Add timer", IconFont.Plus, "SecondaryButton");
         add.AutomationId = "AddTimer";
-        add.Clicked += (_, _) => { editing = true; ShowEditor(); };
+        add.Clicked += async (_, _) => await Act(() =>
+        {
+            editing = true;
+            manual = true;
+            ShowEditor();
+            return Task.CompletedTask;
+        });
         body.Add(add);
+        UpdateSize();
     }
 
     private async Task Act(Func<Task> action)
@@ -268,13 +282,6 @@ public sealed class TimerPage : ContentPage
         error.Text = message;
         SemanticProperties.SetDescription(error, message);
         error.IsVisible = true;
+        UpdateSize();
     }
-    private async Task Close()
-    {
-        if (closing) return;
-        closing = true;
-        await Navigation.PopModalAsync(false);
-        completion.TrySetResult();
-    }
-    protected override bool OnBackButtonPressed() { _ = Close(); return true; }
 }

@@ -47,7 +47,18 @@ namespace Nibbles.WinUI
                 @"nibbles://timer/(?<id>[0-9a-fA-F-]{36})(?![0-9a-fA-F-])");
             if (match.Success && Guid.TryParse(match.Groups["id"].Value, out var id))
             {
-                Nibbles.Services.RecipeTimerService.OpenNotification(id);
+                if ((uri ?? "").Contains($"nibbles://timer/{id}/stop", StringComparison.OrdinalIgnoreCase))
+                    MainThread.BeginInvokeOnMainThread(async () =>
+                    {
+                        try { await Nibbles.Services.RecipeTimerService.StopNotificationAsync(id); }
+                        catch (Exception exception)
+                        {
+                            System.Diagnostics.Trace.TraceError("Could not stop timer alarm: {0}", exception);
+                            if (Microsoft.Maui.Controls.Shell.Current?.CurrentPage is { } page)
+                                await Nibbles.Services.AppDialogs.AlertAsync(page, "Could not stop alarm", exception.Message);
+                        }
+                    });
+                else Nibbles.Services.RecipeTimerService.OpenNotification(id);
                 MainThread.BeginInvokeOnMainThread(() =>
                 {
                     if (Microsoft.Maui.Controls.Application.Current?.Windows.FirstOrDefault()?.Handler?.PlatformView

@@ -9,6 +9,7 @@ public sealed class RecipeTimerService
     private readonly SemaphoreSlim gate = new(1, 1);
     private List<RecipeTimer> timers = [];
     private bool loaded;
+    private bool foreground;
     public IReadOnlyList<RecipeTimer> Timers => timers;
     public string Error { get; private set; } = "";
     public event EventHandler? Changed;
@@ -32,6 +33,14 @@ public sealed class RecipeTimerService
             service.pendingNotification = id;
             service.NotificationOpened?.Invoke(id);
         });
+    }
+
+    public static Task StopNotificationAsync(Guid id) => TimerUI.Service.UpdateAsync(id, "stop");
+
+    public async Task SetForegroundAsync(bool value)
+    {
+        foreground = value;
+        await RefreshAsync();
     }
 
     public Guid? TakeNotification()
@@ -59,8 +68,8 @@ public sealed class RecipeTimerService
             {
                 await store.WriteAsync(next);
                 timers = next;
-                if (finished.Any(timer => !timer.AlertsEnabled)) alerts.PlayForegroundSound();
             }
+            await alerts.SynchronizeAsync(timers, foreground);
             Error = "";
         }
         catch (Exception exception)
@@ -92,10 +101,17 @@ public sealed class RecipeTimerService
                 return existing;
             var timer = new RecipeTimer
             {
-                RecipeId = recipeId, RecipeTitle = recipeTitle, Step = step, Action = action.Trim(), SourceKey = sourceKey,
-                DurationSeconds = seconds, DueUtc = DateTimeOffset.UtcNow.AddSeconds(seconds), AlertsEnabled = backgroundAlerts
+                RecipeId = recipeId,
+                RecipeTitle = recipeTitle,
+                Step = step,
+                Action = action.Trim(),
+                SourceKey = sourceKey,
+                DurationSeconds = seconds,
+                DueUtc = DateTimeOffset.UtcNow.AddSeconds(seconds),
+                AlertsEnabled = backgroundAlerts
             };
             await SaveChangeAsync(timer, [.. timers, timer]);
+            await alerts.SynchronizeAsync(timers, foreground);
             return timer;
         }
         finally { gate.Release(); Changed?.Invoke(this, EventArgs.Empty); }
@@ -106,7 +122,10 @@ public sealed class RecipeTimerService
         await gate.WaitAsync();
         try
         {
-            var old = timers.Single(timer => timer.Id == id).Reconcile(DateTimeOffset.UtcNow);
+            if (!loaded) { timers = await store.ReadAsync(); loaded = true; }
+            var saved = timers.SingleOrDefault(timer => timer.Id == id);
+            if (saved is null && action is "stop" or "done") return;
+            var old = (saved ?? throw new InvalidOperationException("This timer no longer exists.")).Reconcile(DateTimeOffset.UtcNow);
             RecipeTimer? next = action switch
             {
                 "pause" => old.Pause(DateTimeOffset.UtcNow),
@@ -132,6 +151,7 @@ public sealed class RecipeTimerService
                     throw;
                 }
             }
+            await alerts.SynchronizeAsync(timers, foreground);
             Error = "";
         }
         finally { gate.Release(); Changed?.Invoke(this, EventArgs.Empty); }
@@ -160,9 +180,12 @@ public sealed class RecipeTimerService
 
     private async Task RestoreAlertAsync(RecipeTimer previous, Exception persistenceError)
     {
-        if (!previous.AlertsEnabled || previous.State != RecipeTimerState.Running ||
-            previous.DueUtc <= DateTimeOffset.UtcNow) return;
-        try { await alerts.ScheduleAsync(previous); }
+        try
+        {
+            if (previous.AlertsEnabled && previous.State == RecipeTimerState.Running &&
+                previous.DueUtc > DateTimeOffset.UtcNow) await alerts.ScheduleAsync(previous);
+            await alerts.SynchronizeAsync(timers, foreground);
+        }
         catch (Exception alertError)
         {
             throw new AggregateException("Timer changes could not be saved and the original background alert could not be restored.",

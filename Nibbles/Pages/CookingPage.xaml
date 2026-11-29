@@ -69,7 +69,7 @@
             </ScrollView>
         </Grid>
         <VerticalStackLayout Grid.Row="5" Spacing="10">
-            <components:TimerTray ShowWhenEmpty="True" />
+            <components:TimerTray />
             <Button Text="Clear checked" components:ButtonIcon.Glyph="{x:Static local:IconFont.RotateCcw}" Style="{StaticResource SecondaryButton}"
                     Command="{Binding ClearChecksCommand}" IsVisible="{Binding HasChecks}" />
             <Button x:Name="ReferenceReturnButton" components:ButtonIcon.Glyph="{x:Static local:IconFont.ArrowLeft}" IsVisible="False" Clicked="ReferenceReturn_Clicked" />

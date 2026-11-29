@@ -7,7 +7,14 @@ namespace Nibbles.Services;
 public partial class TimerAlerts
 {
     private static readonly TimerNotificationDelegate notificationDelegate = new();
-    internal static void Configure() => UNUserNotificationCenter.Current.Delegate = notificationDelegate;
+    internal static void Configure()
+    {
+        UNUserNotificationCenter.Current.Delegate = notificationDelegate;
+        UNUserNotificationCenter.Current.SetNotificationCategories(new NSSet<UNNotificationCategory>(
+            UNNotificationCategory.FromIdentifier("recipe-timer",
+                [UNNotificationAction.FromIdentifier("stop", "Stop alarm", UNNotificationActionOptions.None)],
+                [], UNNotificationCategoryOptions.None)));
+    }
     public partial async Task<string?> PrepareAsync()
     {
         Configure();
@@ -30,7 +37,9 @@ public partial class TimerAlerts
             Title = "Timer finished",
             Subtitle = timer.RecipeTitle.Length > 0
                 ? timer.RecipeTitle + (timer.Step >= 0 ? $" · Step {timer.Step + 1}" : "") : "Nibbles timer",
-            Body = timer.Action, Sound = UNNotificationSound.Default,
+            Body = timer.Action,
+            Sound = UNNotificationSound.Default,
+            CategoryIdentifier = "recipe-timer",
             UserInfo = NSDictionary.FromObjectAndKey(new NSString(timer.Id.ToString()), new NSString("timer"))
         };
         var request = UNNotificationRequest.FromIdentifier(timer.Id.ToString(), content,
@@ -43,7 +52,6 @@ public partial class TimerAlerts
         UNUserNotificationCenter.Current.RemovePendingNotificationRequests([timer.Id.ToString()]);
         UNUserNotificationCenter.Current.RemoveDeliveredNotifications([timer.Id.ToString()]);
     }
-    public partial void PlayForegroundSound() => new AudioToolbox.SystemSound(1005).PlayAlertSound();
     public partial async Task OpenSettingsAsync()
     {
         if (!await UIKit.UIApplication.SharedApplication.OpenUrlAsync(
@@ -55,14 +63,21 @@ public partial class TimerAlerts
     {
         public override void WillPresentNotification(UNUserNotificationCenter center, UNNotification notification,
             Action<UNNotificationPresentationOptions> completionHandler) =>
-            completionHandler(UNNotificationPresentationOptions.Sound | UNNotificationPresentationOptions.Banner);
+            completionHandler(UNNotificationPresentationOptions.Banner);
 
-        public override void DidReceiveNotificationResponse(UNUserNotificationCenter center, UNNotificationResponse response,
+        public override async void DidReceiveNotificationResponse(UNUserNotificationCenter center, UNNotificationResponse response,
             Action completionHandler)
         {
-            if (Guid.TryParse(response.Notification.Request.Content.UserInfo["timer"]?.ToString(), out var id))
-                RecipeTimerService.OpenNotification(id);
-            completionHandler();
+            try
+            {
+                if (Guid.TryParse(response.Notification.Request.Content.UserInfo["timer"]?.ToString(), out var id))
+                {
+                    if (response.ActionIdentifier == "stop") await RecipeTimerService.StopNotificationAsync(id);
+                    else RecipeTimerService.OpenNotification(id);
+                }
+            }
+            catch (Exception exception) { System.Diagnostics.Trace.TraceError("Could not stop the timer alarm: {0}", exception); }
+            finally { completionHandler(); }
         }
     }
 }

@@ -12,6 +12,10 @@ public partial class TimerAlerts
 {
     private static ToastNotifierCompat Notifier => ToastNotificationManagerCompat.CreateToastNotifier();
     private static bool registered;
+    private static EventWaitHandle? foregroundEvent;
+    private static System.Diagnostics.Process? alarmHost;
+    private static string HostKey => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+        System.Text.Encoding.UTF8.GetBytes(FileSystem.AppDataDirectory)))[..20];
 
     private static void Register()
     {
@@ -28,7 +32,9 @@ public partial class TimerAlerts
             xml.LoadXml("<toast><visual><binding template=\"ToastGeneric\"><text>Nibbles timers ready</text></binding></visual></toast>");
             Notifier.Show(new ToastNotification(xml)
             {
-                SuppressPopup = true, Tag = "registration", Group = "timers",
+                SuppressPopup = true,
+                Tag = "registration",
+                Group = "timers",
                 ExpirationTime = DateTimeOffset.Now.AddSeconds(15)
             });
             ToastNotificationManagerCompat.History.Remove("registration", "timers");
@@ -41,6 +47,8 @@ public partial class TimerAlerts
         try
         {
             Register();
+            if (!File.Exists(Path.Combine(AppContext.BaseDirectory, "AlarmHost", "Nibbles.AlarmHost.exe")))
+                throw new FileNotFoundException("The repeating alarm helper is missing. Reinstall Nibbles.");
             return Task.FromResult<string?>(Notifier.Setting == NotificationSetting.Enabled ? null
                 : "Enable Nibbles notifications in Windows settings for background timer alerts.");
         }
@@ -60,10 +68,12 @@ public partial class TimerAlerts
         var title = SecurityElement.Escape(timer.RecipeTitle.Length > 0
             ? timer.RecipeTitle + (timer.Step >= 0 ? $" · Step {timer.Step + 1}" : "") : "Nibbles timer");
         var action = SecurityElement.Escape(timer.Action);
-        xml.LoadXml($"<toast activationType=\"protocol\" launch=\"nibbles://timer/{timer.Id}\"><visual><binding template=\"ToastGeneric\"><text>Timer finished</text><text>{title}</text><text>{action}</text></binding></visual><audio src=\"ms-winsoundevent:Notification.Default\"/></toast>");
+        xml.LoadXml($"<toast activationType=\"protocol\" launch=\"nibbles://timer/{timer.Id}\" scenario=\"alarm\"><visual><binding template=\"ToastGeneric\"><text>Alarm ringing</text><text>{title}</text><text>{action} · Sound repeats until Stop</text></binding></visual><audio silent=\"true\"/><actions><action content=\"Stop alarm\" activationType=\"protocol\" arguments=\"nibbles://timer/{timer.Id}/stop\"/></actions></toast>");
         var scheduled = new ScheduledToastNotification(xml, timer.DueUtc)
         {
-            Id = "T" + timer.Id.ToString("N")[..14], Tag = timer.Id.ToString("N")[..16], Group = "timers"
+            Id = "T" + timer.Id.ToString("N")[..14],
+            Tag = timer.Id.ToString("N")[..16],
+            Group = "timers"
         };
         Notifier.AddToSchedule(scheduled);
         return Task.CompletedTask;
@@ -78,9 +88,33 @@ public partial class TimerAlerts
         ToastNotificationManagerCompat.History.Remove(id, "timers");
     }
 
-    [DllImport("user32.dll")]
-    private static extern bool MessageBeep(uint type);
-    public partial void PlayForegroundSound() => MessageBeep(0x40);
+    public partial Task SynchronizeAsync(IReadOnlyList<RecipeTimer> timers, bool foreground)
+    {
+        foregroundEvent ??= new EventWaitHandle(false, EventResetMode.ManualReset, @"Local\Nibbles.TimerForeground." + HostKey);
+        var path = Path.Combine(FileSystem.AppDataDirectory, "recipe-timers.json");
+        if (foreground)
+        {
+            File.WriteAllText(path + ".foreground", "");
+            foregroundEvent.Set();
+        }
+        else foregroundEvent.Reset();
+        var hostRunning = Mutex.TryOpenExisting(@"Local\Nibbles.AlarmHost." + HostKey, out var existing);
+        existing?.Dispose();
+        if (timers.Any(timer => timer.AlertsEnabled || foreground) && !hostRunning)
+        {
+            alarmHost?.Dispose();
+            var start = new System.Diagnostics.ProcessStartInfo(
+                Path.Combine(AppContext.BaseDirectory, "AlarmHost", "Nibbles.AlarmHost.exe"))
+            { UseShellExecute = false, CreateNoWindow = true };
+            start.ArgumentList.Add(path);
+            start.ArgumentList.Add(HostKey);
+            alarmHost = System.Diagnostics.Process.Start(start)
+                ?? throw new InvalidOperationException("Windows could not start the repeating alarm helper.");
+        }
+        if (File.Exists(path + ".alarm-error"))
+            throw new IOException(File.ReadAllText(path + ".alarm-error"));
+        return Task.CompletedTask;
+    }
     public partial async Task OpenSettingsAsync()
     {
         if (!await Windows.System.Launcher.LaunchUriAsync(new Uri("ms-settings:notifications")))

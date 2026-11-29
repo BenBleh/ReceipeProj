@@ -28,15 +28,23 @@ namespace Nibbles
             window.Activated += async (_, _) =>
             {
                 DeviceDisplay.Current.KeepScreenOn = Shell.Current?.CurrentPage is CookingPage || Services.TimerUI.KeepScreenAwake;
-                ticker.Start(); await timers.RefreshAsync();
+                ticker.Start(); await timers.SetForegroundAsync(true);
             };
             window.Resumed += async (_, _) =>
             {
                 DeviceDisplay.Current.KeepScreenOn = Shell.Current?.CurrentPage is CookingPage || Services.TimerUI.KeepScreenAwake;
-                ticker.Start(); await timers.RefreshAsync();
+                ticker.Start(); await timers.SetForegroundAsync(true);
             };
-            window.Deactivated += (_, _) => { ticker.Stop(); DeviceDisplay.Current.KeepScreenOn = false; };
-            window.Stopped += (_, _) => { ticker.Stop(); DeviceDisplay.Current.KeepScreenOn = false; };
+            window.Deactivated += async (_, _) =>
+            {
+                ticker.Stop(); DeviceDisplay.Current.KeepScreenOn = false;
+                await timers.SetForegroundAsync(false);
+            };
+            window.Stopped += async (_, _) =>
+            {
+                ticker.Stop(); DeviceDisplay.Current.KeepScreenOn = false;
+                await timers.SetForegroundAsync(false);
+            };
             window.Destroying += (_, _) => ticker.Stop();
             return window;
         }
